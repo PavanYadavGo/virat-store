@@ -15,6 +15,9 @@ import {
   Video,
   Info,
   CheckCircle2,
+  Upload,
+  Image as ImageIcon,
+  Film,
 } from "lucide-react";
 import { FaFacebookF, FaInstagram, FaYoutube } from "react-icons/fa";
 import { AdminLayout } from "../../components/admin/AdminLayout";
@@ -50,13 +53,59 @@ export const AdminActionVideos = () => {
     displayOrder: 1,
   });
 
+  // Selected files for R2 upload
+  const [videoFile, setVideoFile] = useState<File | null>(null);
+  const [videoPreviewUrl, setVideoPreviewUrl] = useState<string | null>(null);
+  const [posterFile, setPosterFile] = useState<File | null>(null);
+  const [posterPreviewUrl, setPosterPreviewUrl] = useState<string | null>(null);
+
+  // Upload Progress
+  const [uploadProgress, setUploadProgress] = useState<{
+    stage: "video" | "poster" | null;
+    percent: number;
+  }>({ stage: null, percent: 0 });
+
+  // Advanced raw URL editor toggle
+  const [showAdvancedUrls, setShowAdvancedUrls] = useState(false);
+
   // Upload guidance banner state
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
+
+  // Clean up any active object URLs on component unmount
+  const videoPreviewRef = React.useRef<string | null>(null);
+  const posterPreviewRef = React.useRef<string | null>(null);
+
+  useEffect(() => {
+    videoPreviewRef.current = videoPreviewUrl;
+  }, [videoPreviewUrl]);
+
+  useEffect(() => {
+    posterPreviewRef.current = posterPreviewUrl;
+  }, [posterPreviewUrl]);
+
+  useEffect(() => {
+    return () => {
+      if (videoPreviewRef.current) URL.revokeObjectURL(videoPreviewRef.current);
+      if (posterPreviewRef.current) URL.revokeObjectURL(posterPreviewRef.current);
+    };
+  }, []);
 
   const clearMessages = () => {
     setError(null);
     setSuccessMessage(null);
     setUploadNotice(null);
+  };
+
+  const handleCloseModal = () => {
+    if (videoPreviewUrl) URL.revokeObjectURL(videoPreviewUrl);
+    if (posterPreviewUrl) URL.revokeObjectURL(posterPreviewUrl);
+    setVideoFile(null);
+    setVideoPreviewUrl(null);
+    setPosterFile(null);
+    setPosterPreviewUrl(null);
+    setUploadProgress({ stage: null, percent: 0 });
+    setShowAdvancedUrls(false);
+    setIsEditing(false);
   };
 
   const refreshVideos = async () => {
@@ -99,12 +148,18 @@ export const AdminActionVideos = () => {
   const handleOpenAdd = () => {
     clearMessages();
     setEditingId(null);
+    setVideoFile(null);
+    setVideoPreviewUrl(null);
+    setPosterFile(null);
+    setPosterPreviewUrl(null);
+    setUploadProgress({ stage: null, percent: 0 });
+    setShowAdvancedUrls(false);
     setFormData({
       title: "",
       description: "",
       platform: "Instagram",
-      videoUrl: "/videos/seeitinaction1.mp4",
-      posterUrl: "/images/action/poster-1.webp",
+      videoUrl: "",
+      posterUrl: "",
       externalUrl: "https://www.instagram.com/",
       isPublished: true,
       displayOrder: videos.length + 1,
@@ -115,6 +170,12 @@ export const AdminActionVideos = () => {
   const handleOpenEdit = (v: ApiActionVideo) => {
     clearMessages();
     setEditingId(v.id || v._id || null);
+    setVideoFile(null);
+    setVideoPreviewUrl(null);
+    setPosterFile(null);
+    setPosterPreviewUrl(null);
+    setUploadProgress({ stage: null, percent: 0 });
+    setShowAdvancedUrls(false);
     setFormData({
       title: v.title,
       description: v.description,
@@ -214,7 +275,7 @@ export const AdminActionVideos = () => {
       return;
     }
 
-    // Validate size (e.g. 50 MB max for web video)
+    // Validate size (50 MB limit)
     const maxSize = 50 * 1024 * 1024;
     if (file.size > maxSize) {
       setError(
@@ -223,16 +284,17 @@ export const AdminActionVideos = () => {
       return;
     }
 
-    // Inform user of storage provider requirement
-    setUploadNotice(
-      `Selected "${file.name}" (${(file.size / (1024 * 1024)).toFixed(1)} MB). Storage upload requires configured cloud credentials in server/.env. For local/hosted setups, place the file in public/videos and specify the URL path (e.g., /videos/${file.name}).`
-    );
+    clearMessages();
+    if (videoPreviewUrl) URL.revokeObjectURL(videoPreviewUrl);
+    setVideoFile(file);
+    const blobUrl = URL.createObjectURL(file);
+    setVideoPreviewUrl(blobUrl);
+  };
 
-    // Default the videoUrl to the standard local public video path
-    setFormData((prev) => ({
-      ...prev,
-      videoUrl: `/videos/${file.name}`,
-    }));
+  const handleRemoveVideo = () => {
+    if (videoPreviewUrl) URL.revokeObjectURL(videoPreviewUrl);
+    setVideoFile(null);
+    setVideoPreviewUrl(null);
   };
 
   const handlePosterFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -245,18 +307,26 @@ export const AdminActionVideos = () => {
       return;
     }
 
-    // Local preview data URL for poster image
-    const reader = new FileReader();
-    reader.onload = (loadEvent) => {
-      const dataUrl = loadEvent.target?.result as string;
-      if (dataUrl) {
-        setFormData((prev) => ({
-          ...prev,
-          posterUrl: dataUrl,
-        }));
-      }
-    };
-    reader.readAsDataURL(file);
+    // Validate size (5 MB limit)
+    const maxSize = 5 * 1024 * 1024;
+    if (file.size > maxSize) {
+      setError(
+        `Poster image size (${(file.size / (1024 * 1024)).toFixed(1)} MB) exceeds 5 MB limit. Please compress or optimize the image.`
+      );
+      return;
+    }
+
+    clearMessages();
+    if (posterPreviewUrl) URL.revokeObjectURL(posterPreviewUrl);
+    setPosterFile(file);
+    const blobUrl = URL.createObjectURL(file);
+    setPosterPreviewUrl(blobUrl);
+  };
+
+  const handleRemovePoster = () => {
+    if (posterPreviewUrl) URL.revokeObjectURL(posterPreviewUrl);
+    setPosterFile(null);
+    setPosterPreviewUrl(null);
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -273,26 +343,80 @@ export const AdminActionVideos = () => {
       setError("Short description/tagline is required.");
       return;
     }
-    if (!formData.videoUrl.trim()) {
-      setError("Video URL is required.");
-      return;
-    }
-    if (!formData.posterUrl.trim()) {
-      setError("Poster URL is required.");
+
+    // Must have video source: either chosen file or existing URL
+    if (!videoFile && !formData.videoUrl.trim()) {
+      setError("Please choose a video file or enter a video source URL.");
       return;
     }
 
-    // Prevent dangerous schemes
+    // Must have poster image: either chosen file or existing URL
+    if (!posterFile && !formData.posterUrl.trim()) {
+      setError("Please choose a poster image or enter a poster image URL.");
+      return;
+    }
+
+    // Disallow dangerous schemes in URLs
     const lowerVideo = formData.videoUrl.trim().toLowerCase();
-    if (lowerVideo.startsWith("javascript:") || lowerVideo.startsWith("vbscript:")) {
+    const lowerPoster = formData.posterUrl.trim().toLowerCase();
+    if (
+      lowerVideo.startsWith("javascript:") ||
+      lowerVideo.startsWith("vbscript:") ||
+      lowerVideo.startsWith("data:")
+    ) {
       setError("Prohibited or dangerous URL scheme in Video URL.");
+      return;
+    }
+    if (
+      lowerPoster.startsWith("javascript:") ||
+      lowerPoster.startsWith("vbscript:") ||
+      lowerPoster.startsWith("data:")
+    ) {
+      setError("Prohibited or dangerous URL scheme in Poster URL.");
       return;
     }
 
     setSaving(true);
     try {
+      let finalVideoUrl = formData.videoUrl.trim();
+      let finalPosterUrl = formData.posterUrl.trim();
+
+      // 1. Upload video file to Cloudflare R2 if selected
+      if (videoFile) {
+        setUploadProgress({ stage: "video", percent: 0 });
+        const res = await api.uploadAdminMedia(token, videoFile, (percent) => {
+          setUploadProgress({ stage: "video", percent });
+        });
+        finalVideoUrl = res.url;
+        // Retain returned URL in form state so retry never uploads again
+        setFormData((prev) => ({ ...prev, videoUrl: res.url }));
+        if (videoPreviewUrl) URL.revokeObjectURL(videoPreviewUrl);
+        setVideoFile(null);
+        setVideoPreviewUrl(null);
+      }
+
+      // 2. Upload poster image to Cloudflare R2 if selected
+      if (posterFile) {
+        setUploadProgress({ stage: "poster", percent: 0 });
+        const res = await api.uploadAdminMedia(token, posterFile, (percent) => {
+          setUploadProgress({ stage: "poster", percent });
+        });
+        finalPosterUrl = res.url;
+        // Retain returned URL in form state so retry never uploads again
+        setFormData((prev) => ({ ...prev, posterUrl: res.url }));
+        if (posterPreviewUrl) URL.revokeObjectURL(posterPreviewUrl);
+        setPosterFile(null);
+        setPosterPreviewUrl(null);
+      }
+
+      const payload = {
+        ...formData,
+        videoUrl: finalVideoUrl,
+        posterUrl: finalPosterUrl,
+      };
+
       if (editingId) {
-        const updated = await api.updateAdminActionVideo(token, editingId, formData);
+        const updated = await api.updateAdminActionVideo(token, editingId, payload);
         setVideos((prev) =>
           prev.map((v) =>
             v.id === editingId || v._id === editingId ? updated : v
@@ -300,15 +424,17 @@ export const AdminActionVideos = () => {
         );
         setSuccessMessage(`"${formData.title}" updated successfully.`);
       } else {
-        const created = await api.createAdminActionVideo(token, formData);
+        const created = await api.createAdminActionVideo(token, payload);
         setVideos((prev) => [...prev, created]);
         setSuccessMessage(`"${formData.title}" created successfully.`);
       }
-      setIsEditing(false);
+
+      handleCloseModal();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to save action video");
     } finally {
       setSaving(false);
+      setUploadProgress({ stage: null, percent: 0 });
     }
   };
 
@@ -591,7 +717,7 @@ export const AdminActionVideos = () => {
                 </p>
               </div>
               <button
-                onClick={() => setIsEditing(false)}
+                onClick={handleCloseModal}
                 className="p-1 text-black/50 hover:text-black"
               >
                 <X size={20} />
@@ -670,62 +796,238 @@ export const AdminActionVideos = () => {
                 </div>
               </div>
 
-              {/* Video URL & File Selector */}
+              {/* Video File / Uploader */}
               <div className="border border-black/10 bg-black/[0.01] p-4">
-                <label className="mb-1 block font-bold uppercase tracking-wider text-black/70">
-                  Video Source URL *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="/videos/seeitinaction1.mp4 or https://..."
-                  value={formData.videoUrl}
-                  onChange={(e) => setFormData({ ...formData, videoUrl: e.target.value })}
-                  className="w-full border border-black/20 p-2.5 font-mono text-[11px] outline-none focus:border-[#FF0000]"
-                />
-                <div className="mt-3 flex items-center justify-between border-t border-black/10 pt-3">
-                  <span className="text-[10px] text-black/50">
-                    Direct hosted link or local path. Or select video file to validate &amp; configure:
-                  </span>
-                  <label className="cursor-pointer border border-black/20 bg-white px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-black hover:border-[#FF0000]">
-                    <span>Browse MP4/WebM</span>
-                    <input
-                      type="file"
-                      accept="video/mp4,video/webm"
-                      onChange={handleVideoFileSelect}
-                      className="hidden"
-                    />
+                <div className="flex items-center justify-between">
+                  <label className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-black/70">
+                    <Film size={14} className="text-[#FF0000]" />
+                    <span>Video File (MP4 or WebM) *</span>
                   </label>
+                  <span className="text-[10px] font-bold uppercase text-black/40">Max 50 MB</span>
                 </div>
+
+                {videoPreviewUrl ? (
+                  <div className="mt-3">
+                    <video
+                      src={videoPreviewUrl}
+                      controls
+                      playsInline
+                      className="max-h-48 w-full rounded bg-black object-contain"
+                    />
+                    <div className="mt-2 flex items-center justify-between bg-black/5 p-2">
+                      <div className="truncate text-[11px] font-medium text-black/70">
+                        <span className="font-bold">{videoFile?.name}</span>{" "}
+                        <span className="text-black/40">
+                          ({(videoFile?.size ? videoFile.size / (1024 * 1024) : 0).toFixed(1)} MB)
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <label className="cursor-pointer border border-black/20 bg-white px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-black hover:border-black">
+                          <span>Replace</span>
+                          <input
+                            type="file"
+                            accept="video/mp4,video/webm"
+                            onChange={handleVideoFileSelect}
+                            className="hidden"
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          onClick={handleRemoveVideo}
+                          className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[#FF0000] hover:underline"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : formData.videoUrl ? (
+                  <div className="mt-3">
+                    <video
+                      src={formData.videoUrl}
+                      controls
+                      playsInline
+                      className="max-h-48 w-full rounded bg-black object-contain"
+                    />
+                    <div className="mt-2 flex items-center justify-between bg-black/5 p-2">
+                      <div className="max-w-sm truncate font-mono text-[10px] text-black/70" title={formData.videoUrl}>
+                        Current: {formData.videoUrl}
+                      </div>
+                      <label className="cursor-pointer border border-black/20 bg-white px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-black hover:border-black">
+                        <span>Replace Video</span>
+                        <input
+                          type="file"
+                          accept="video/mp4,video/webm"
+                          onChange={handleVideoFileSelect}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="mt-3">
+                    <label className="flex cursor-pointer flex-col items-center justify-center border-2 border-dashed border-black/20 bg-white p-6 transition-colors hover:border-[#FF0000] hover:bg-black/[0.01]">
+                      <Upload size={24} className="text-black/40" />
+                      <span className="mt-2 text-xs font-bold uppercase tracking-wider text-black">
+                        Choose Video File
+                      </span>
+                      <span className="text-[10px] text-black/50">
+                        Click to browse MP4 or WebM video (up to 50 MB)
+                      </span>
+                      <input
+                        type="file"
+                        accept="video/mp4,video/webm"
+                        onChange={handleVideoFileSelect}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                )}
               </div>
 
-              {/* Poster URL & Image Selector */}
+              {/* Poster Image / Uploader */}
               <div className="border border-black/10 bg-black/[0.01] p-4">
-                <label className="mb-1 block font-bold uppercase tracking-wider text-black/70">
-                  Poster Image URL *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="/images/action/poster-1.webp or https://..."
-                  value={formData.posterUrl}
-                  onChange={(e) => setFormData({ ...formData, posterUrl: e.target.value })}
-                  className="w-full border border-black/20 p-2.5 font-mono text-[11px] outline-none focus:border-[#FF0000]"
-                />
-                <div className="mt-3 flex items-center justify-between border-t border-black/10 pt-3">
-                  <span className="text-[10px] text-black/50">
-                    Poster image shown before video playback starts. Or upload an image:
-                  </span>
-                  <label className="cursor-pointer border border-black/20 bg-white px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-black hover:border-[#FF0000]">
-                    <span>Browse Image</span>
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      onChange={handlePosterFileSelect}
-                      className="hidden"
-                    />
+                <div className="flex items-center justify-between">
+                  <label className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-black/70">
+                    <ImageIcon size={14} className="text-[#FF0000]" />
+                    <span>Poster Image (JPG, PNG, or WebP) *</span>
                   </label>
+                  <span className="text-[10px] font-bold uppercase text-black/40">Max 5 MB</span>
                 </div>
+
+                {posterPreviewUrl ? (
+                  <div className="mt-3">
+                    <img
+                      src={posterPreviewUrl}
+                      alt="Poster preview"
+                      className="max-h-36 w-full rounded border border-black/10 bg-black/5 object-contain"
+                    />
+                    <div className="mt-2 flex items-center justify-between bg-black/5 p-2">
+                      <div className="truncate text-[11px] font-medium text-black/70">
+                        <span className="font-bold">{posterFile?.name}</span>{" "}
+                        <span className="text-black/40">
+                          ({(posterFile?.size ? posterFile.size / 1024 : 0).toFixed(0)} KB)
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <label className="cursor-pointer border border-black/20 bg-white px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-black hover:border-black">
+                          <span>Replace</span>
+                          <input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            onChange={handlePosterFileSelect}
+                            className="hidden"
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          onClick={handleRemovePoster}
+                          className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[#FF0000] hover:underline"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : formData.posterUrl ? (
+                  <div className="mt-3">
+                    <img
+                      src={formData.posterUrl}
+                      alt="Current poster"
+                      className="max-h-36 w-full rounded border border-black/10 bg-black/5 object-contain"
+                    />
+                    <div className="mt-2 flex items-center justify-between bg-black/5 p-2">
+                      <div className="max-w-sm truncate font-mono text-[10px] text-black/70" title={formData.posterUrl}>
+                        Current: {formData.posterUrl}
+                      </div>
+                      <label className="cursor-pointer border border-black/20 bg-white px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-black hover:border-black">
+                        <span>Replace Poster</span>
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          onChange={handlePosterFileSelect}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="mt-3">
+                    <label className="flex cursor-pointer flex-col items-center justify-center border-2 border-dashed border-black/20 bg-white p-6 transition-colors hover:border-[#FF0000] hover:bg-black/[0.01]">
+                      <Upload size={24} className="text-black/40" />
+                      <span className="mt-2 text-xs font-bold uppercase tracking-wider text-black">
+                        Choose Poster Image
+                      </span>
+                      <span className="text-[10px] text-black/50">
+                        Click to browse JPG, PNG, or WebP image (up to 5 MB)
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={handlePosterFileSelect}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                )}
+              </div>
+
+              {/* Upload Progress Bar */}
+              {uploadProgress.stage && (
+                <div className="border border-blue-200 bg-blue-50 p-3">
+                  <div className="flex items-center justify-between text-xs font-bold text-blue-900">
+                    <span>
+                      Uploading {uploadProgress.stage === "video" ? "Video" : "Poster"} to Cloudflare R2...
+                    </span>
+                    <span>{uploadProgress.percent}%</span>
+                  </div>
+                  <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-blue-200">
+                    <div
+                      className="h-full bg-[#FF0000] transition-all duration-300"
+                      style={{ width: `${uploadProgress.percent}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Advanced Custom URLs Accordion */}
+              <div className="border border-black/10 p-3">
+                <button
+                  type="button"
+                  onClick={() => setShowAdvancedUrls(!showAdvancedUrls)}
+                  className="flex w-full items-center justify-between text-left font-bold uppercase tracking-wider text-black/70 hover:text-black"
+                >
+                  <span className="text-[11px]">Advanced: Direct Media URLs (Optional)</span>
+                  <span className="text-xs">{showAdvancedUrls ? "▲" : "▼"}</span>
+                </button>
+                {showAdvancedUrls && (
+                  <div className="mt-3 flex flex-col gap-3 border-t border-black/10 pt-3">
+                    <div>
+                      <label className="mb-1 block font-bold text-black/60">
+                        Direct Video URL / Path
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="https://... or /videos/seeitinaction1.mp4"
+                        value={formData.videoUrl}
+                        onChange={(e) => setFormData({ ...formData, videoUrl: e.target.value })}
+                        className="w-full border border-black/20 p-2 font-mono text-[11px] outline-none focus:border-[#FF0000]"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block font-bold text-black/60">
+                        Direct Poster URL / Path
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="https://... or /images/action/poster-1.webp"
+                        value={formData.posterUrl}
+                        onChange={(e) => setFormData({ ...formData, posterUrl: e.target.value })}
+                        className="w-full border border-black/20 p-2 font-mono text-[11px] outline-none focus:border-[#FF0000]"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* External Social URL */}
@@ -766,7 +1068,7 @@ export const AdminActionVideos = () => {
               <div className="mt-4 flex items-center justify-end gap-3 border-t border-black/10 pt-4">
                 <button
                   type="button"
-                  onClick={() => setIsEditing(false)}
+                  onClick={handleCloseModal}
                   className="border border-black/20 bg-white px-5 py-2.5 font-bold uppercase tracking-wider text-black hover:bg-black/5"
                 >
                   Cancel

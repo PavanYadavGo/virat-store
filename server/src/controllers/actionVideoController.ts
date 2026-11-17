@@ -6,6 +6,7 @@ import {
   isOperatingInMemory,
 } from "../config/db.js";
 import { memoryStore, StoreActionVideo } from "../config/memoryStore.js";
+import { isR2Url, deleteFromR2 } from "../config/r2.js";
 
 // Helper: check if a string is a valid 24-character hexadecimal MongoDB ObjectId
 export const is24HexObjectId = (val: string): boolean => {
@@ -28,6 +29,76 @@ export const findInMemoryActionVideo = (
   return memoryStore.actionVideos.find(
     (v) => v.id === identifier || (isHex && v._id === identifier)
   );
+};
+
+// Helper: check if a media URL is still referenced by any other ActionVideo record
+export const isMediaReferencedElsewhere = async (
+  url: string,
+  excludeVideoId?: string
+): Promise<boolean> => {
+  if (!url || typeof url !== "string") return false;
+
+  if (isPersistenceAvailable()) {
+    const query: any = {
+      $or: [{ videoUrl: url }, { posterUrl: url }],
+    };
+    if (excludeVideoId) {
+      if (is24HexObjectId(excludeVideoId)) {
+        query.$and = [
+          { _id: { $ne: excludeVideoId } },
+          { id: { $ne: excludeVideoId } },
+        ];
+      } else {
+        query.id = { $ne: excludeVideoId };
+      }
+    }
+    const count = await ActionVideoModel.countDocuments(query);
+    return count > 0;
+  }
+
+  if (isOperatingInMemory()) {
+    return memoryStore.actionVideos.some((v) => {
+      if (
+        excludeVideoId &&
+        (v.id === excludeVideoId || (v._id && v._id === excludeVideoId))
+      ) {
+        return false;
+      }
+      return v.videoUrl === url || v.posterUrl === url;
+    });
+  }
+
+  return false;
+};
+
+// Safe R2 cleanup helper: checks R2 domain and cross-references before deleting
+export const safeCleanupR2Media = async (
+  url: string,
+  excludeVideoId?: string
+): Promise<void> => {
+  if (!url || !isR2Url(url)) return;
+
+  try {
+    const isReferenced = await isMediaReferencedElsewhere(url, excludeVideoId);
+    if (isReferenced) {
+      console.log(
+        `[R2 CLEANUP SKIPPED] Media "${url}" is still referenced by another video record.`
+      );
+      return;
+    }
+
+    const success = await deleteFromR2(url);
+    if (!success) {
+      console.warn(
+        `[R2 CLEANUP RETRY LOG] Safe deletion returned false for "${url}". Check R2 logs and bucket configuration.`
+      );
+    }
+  } catch (err: any) {
+    console.error(
+      `[R2 CLEANUP RETRY LOG] Error during safe media deletion for "${url}":`,
+      err?.message || err
+    );
+  }
 };
 
 // URL validation helper: disallows dangerous URI schemes
@@ -340,16 +411,29 @@ export const updateActionVideo = async (
 
     if (isPersistenceAvailable()) {
       const query = buildActionVideoLookupQuery(id);
-      const updated = await ActionVideoModel.findOneAndUpdate(query, updateFields, {
-        new: true,
-      });
+      const existing = await ActionVideoModel.findOne(query);
 
-      if (!updated) {
+      if (!existing) {
         res.status(404).json({ success: false, error: "Action video not found" });
         return;
       }
 
+      const oldVideoUrl = existing.videoUrl;
+      const oldPosterUrl = existing.posterUrl;
+
+      const updated = await ActionVideoModel.findOneAndUpdate(query, updateFields, {
+        new: true,
+      });
+
       res.json({ success: true, data: updated });
+
+      // Safely cleanup superseded R2 media after successful DB update
+      if (updateFields.videoUrl && updateFields.videoUrl !== oldVideoUrl) {
+        safeCleanupR2Media(oldVideoUrl, id);
+      }
+      if (updateFields.posterUrl && updateFields.posterUrl !== oldPosterUrl) {
+        safeCleanupR2Media(oldPosterUrl, id);
+      }
       return;
     }
 
@@ -360,8 +444,19 @@ export const updateActionVideo = async (
       return;
     }
 
+    const oldVideoUrl = target.videoUrl;
+    const oldPosterUrl = target.posterUrl;
+
     Object.assign(target, updateFields);
     res.json({ success: true, data: target });
+
+    // Safely cleanup superseded R2 media after successful DB update
+    if (updateFields.videoUrl && updateFields.videoUrl !== oldVideoUrl) {
+      safeCleanupR2Media(oldVideoUrl, id);
+    }
+    if (updateFields.posterUrl && updateFields.posterUrl !== oldPosterUrl) {
+      safeCleanupR2Media(oldPosterUrl, id);
+    }
   } catch (error: any) {
     res.status(500).json({ success: false, error: error.message });
   }
@@ -392,6 +487,10 @@ export const deleteActionVideo = async (
         return;
       }
       res.json({ success: true, message: "Action video deleted successfully" });
+
+      // Safely cleanup deleted R2 media after successful DB deletion
+      safeCleanupR2Media(deleted.videoUrl, id);
+      safeCleanupR2Media(deleted.posterUrl, id);
       return;
     }
 
@@ -404,8 +503,14 @@ export const deleteActionVideo = async (
       return;
     }
 
-    memoryStore.actionVideos.splice(index, 1);
+    const [deleted] = memoryStore.actionVideos.splice(index, 1);
     res.json({ success: true, message: "Action video deleted successfully" });
+
+    // Safely cleanup deleted R2 media after successful DB deletion
+    if (deleted) {
+      safeCleanupR2Media(deleted.videoUrl, id);
+      safeCleanupR2Media(deleted.posterUrl, id);
+    }
   } catch (error: any) {
     res.status(500).json({ success: false, error: error.message });
   }

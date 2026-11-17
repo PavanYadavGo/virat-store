@@ -15,6 +15,16 @@ export const isBackendFeaturesEnabled = (): boolean => {
   );
 };
 
+export const isR2Configured = (): boolean => {
+  return Boolean(
+    config.R2.ACCOUNT_ID &&
+    config.R2.ACCESS_KEY_ID &&
+    config.R2.SECRET_ACCESS_KEY &&
+    config.R2.BUCKET_NAME &&
+    config.R2.PUBLIC_URL
+  );
+};
+
 export const config = {
   PORT: parseInt(process.env.PORT || "5000", 10),
   NODE_ENV: process.env.NODE_ENV || "development",
@@ -38,5 +48,16 @@ export const config = {
     PASS: process.env.SMTP_PASS || "",
     SENDER: process.env.CONTACT_SENDER_EMAIL || "noreply@viratsports.com",
     RECEIVER: process.env.CONTACT_RECEIVER_EMAIL || "support@viratsports.com",
+  },
+  R2: {
+    ACCOUNT_ID: process.env.R2_ACCOUNT_ID || "",
+    ACCESS_KEY_ID: process.env.R2_ACCESS_KEY_ID || "",
+    SECRET_ACCESS_KEY: process.env.R2_SECRET_ACCESS_KEY || "",
+    BUCKET_NAME: process.env.R2_BUCKET_NAME || "",
+    PUBLIC_URL: (process.env.R2_PUBLIC_URL || "").replace(/\/+$/, ""),
+    ADDITIONAL_PUBLIC_URLS: (process.env.R2_ADDITIONAL_PUBLIC_URLS || "")
+      .split(",")
+      .map((u) => u.trim().replace(/\/+$/, ""))
+      .filter(Boolean),
   },
 };

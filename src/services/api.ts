@@ -61,6 +61,15 @@ export interface ApiActionVideo {
   updatedAt?: string;
 }
 
+export interface UploadMediaResult {
+  url: string;
+  key: string;
+  mimeType: string;
+  category: "video" | "poster";
+  size: number;
+  originalName: string;
+}
+
 export const api = {
   // Products
   async getProducts(category?: string): Promise<ApiProduct[]> {
@@ -325,6 +334,56 @@ export const api = {
     const json = await res.json();
     if (!res.ok) throw new Error(json.error || "Failed to reorder action videos");
     return json.data;
+  },
+
+  async uploadAdminMedia(
+    token: string,
+    file: File,
+    onProgress?: (percent: number) => void
+  ): Promise<UploadMediaResult> {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", `${API_BASE}/admin/media/upload`);
+      xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+
+      if (xhr.upload && onProgress) {
+        xhr.upload.onprogress = (event) => {
+          if (event.lengthComputable) {
+            const percent = Math.round((event.loaded / event.total) * 100);
+            onProgress(percent);
+          }
+        };
+      }
+
+      xhr.onload = () => {
+        try {
+          const response = JSON.parse(xhr.responseText);
+          if (xhr.status >= 200 && xhr.status < 300 && response.success) {
+            resolve(response.data);
+          } else {
+            reject(
+              new Error(
+                response.error || `Upload failed with status ${xhr.status}`
+              )
+            );
+          }
+        } catch {
+          reject(new Error(`Upload failed with status ${xhr.status}`));
+        }
+      };
+
+      xhr.onerror = () => {
+        reject(new Error("Network error during media upload."));
+      };
+
+      xhr.ontimeout = () => {
+        reject(new Error("Media upload timed out."));
+      };
+
+      const formData = new FormData();
+      formData.append("file", file);
+      xhr.send(formData);
+    });
   },
 };
 

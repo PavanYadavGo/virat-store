@@ -15,6 +15,10 @@ import {
   deleteActionVideo,
   reorderActionVideos,
 } from "../controllers/actionVideoController.js";
+import {
+  handleMulterUpload,
+  uploadMedia,
+} from "../controllers/mediaController.js";
 import { requireAdmin } from "../middleware/auth.js";
 
 const router = Router();
@@ -44,6 +48,9 @@ router.put("/orders/:orderId/status", updateOrderStatus);
 
 // Inquiries Management
 router.get("/contacts", getAdminContacts);
+
+// Media Management (Cloudflare R2)
+router.post("/media/upload", handleMulterUpload, uploadMedia);
 
 // Action Video Management (See It in Action)
 router.get("/action-videos", getAdminActionVideos);
