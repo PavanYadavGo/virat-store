@@ -1,11 +1,8 @@
 import express from "express";
 import cors from "cors";
-import path from "path";
-import { fileURLToPath } from "url";
 import { config } from "./config/env.js";
 import {
   connectDB,
-  getIsConnected,
   getDbStatus,
   isPersistenceAvailable,
   isOperatingInMemory,
@@ -149,16 +146,15 @@ app.use((_req, res) => {
 app.use(errorHandler);
 
 // Server Startup
-export const startServer = async (port: number = config.PORT) => {
-  await connectDB();
-
+export const startServer = (port: number = config.PORT) => {
   return new Promise<any>((resolve, reject) => {
-    const server = app.listen(port);
+    const server = app.listen(port, "0.0.0.0");
 
     server.on("listening", () => {
       console.log(`
 =====================================================
   VIRAT STORE API SERVER RUNNING
+  Host: 0.0.0.0
   Port: ${port}
   Environment: ${config.NODE_ENV}
   Backend Features: ${config.BACKEND_FEATURES_ENABLED ? "ENABLED" : "DISABLED"}
@@ -167,6 +163,14 @@ export const startServer = async (port: number = config.PORT) => {
 =====================================================
       `);
       resolve(server);
+
+      // Start MongoDB connection asynchronously in the background so HTTP listen() is never delayed
+      connectDB().catch((err) => {
+        console.error(
+          "[DATABASE ERROR] Background MongoDB connection failed:",
+          err instanceof Error ? err.message : err
+        );
+      });
     });
 
     server.on("error", (err: any) => {
@@ -188,25 +192,16 @@ export const startServer = async (port: number = config.PORT) => {
       });
     };
 
-    process.on("SIGINT", shutdown);
-    process.on("SIGTERM", shutdown);
+    process.once("SIGINT", shutdown);
+    process.once("SIGTERM", shutdown);
   });
 };
 
-// Detect whether this file is executed directly (e.g. node/tsx src/index.ts) vs imported by test suites
-const isMainModule = (): boolean => {
-  if (!process.argv[1]) return false;
-  try {
-    const currentPath = fileURLToPath(import.meta.url).toLowerCase();
-    const executedPath = path.resolve(process.argv[1]).toLowerCase();
-    return currentPath === executedPath;
-  } catch {
-    return false;
-  }
-};
+// Do not auto-start when running under test suites (covers explicit NODE_ENV=test and Node/tsx test runner)
+const isTestEnvironment =
+  process.env.NODE_ENV === "test" || Boolean(process.env.NODE_TEST_CONTEXT);
 
-// Only launch automatically when executed as the main entry point (not when imported in test suites)
-if (isMainModule() && process.env.NODE_ENV !== "test") {
+if (!isTestEnvironment) {
   startServer().catch((err) => {
     console.error("[FATAL STARTUP ERROR]", err.message);
     process.exit(1);
@@ -215,4 +210,3 @@ if (isMainModule() && process.env.NODE_ENV !== "test") {
 
 export { app };
 export default app;
-
