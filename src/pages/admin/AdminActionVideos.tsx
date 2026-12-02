@@ -843,12 +843,36 @@ export const AdminActionVideos = () => {
                   </div>
                 ) : formData.videoUrl ? (
                   <div className="mt-3">
-                    <video
-                      src={formData.videoUrl}
-                      controls
-                      playsInline
-                      className="max-h-48 w-full rounded bg-black object-contain"
-                    />
+                    {(() => {
+                      const igMatch = formData.videoUrl
+                        .trim()
+                        .match(
+                          /^https?:\/\/(?:www\.)?instagram\.com\/(p|reel|reels)\/([A-Za-z0-9_-]+)/i
+                        );
+                      if (igMatch) {
+                        const type =
+                          igMatch[1].toLowerCase() === "reels"
+                            ? "reel"
+                            : igMatch[1].toLowerCase();
+                        return (
+                          <iframe
+                            src={`https://www.instagram.com/${type}/${igMatch[2]}/embed/`}
+                            title="Instagram Embed Preview"
+                            className="h-64 w-full rounded border border-black/10 bg-black"
+                            allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share"
+                            loading="lazy"
+                          />
+                        );
+                      }
+                      return (
+                        <video
+                          src={formData.videoUrl}
+                          controls
+                          playsInline
+                          className="max-h-48 w-full rounded bg-black object-contain"
+                        />
+                      );
+                    })()}
                     <div className="mt-2 flex items-center justify-between bg-black/5 p-2">
                       <div className="max-w-sm truncate font-mono text-[10px] text-black/70" title={formData.videoUrl}>
                         Current: {formData.videoUrl}
@@ -1008,7 +1032,7 @@ export const AdminActionVideos = () => {
                       </label>
                       <input
                         type="text"
-                        placeholder="https://... or /videos/seeitinaction1.mp4"
+                        placeholder="https://..., https://www.instagram.com/p/..., or /videos/seeitinaction1.mp4"
                         value={formData.videoUrl}
                         onChange={(e) => setFormData({ ...formData, videoUrl: e.target.value })}
                         className="w-full border border-black/20 p-2 font-mono text-[11px] outline-none focus:border-[#FF0000]"

@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
-import { ArrowUpRight, Play, Pause, Volume2, VolumeX } from "lucide-react";
+import { ArrowUpRight, Play, Pause, Volume2, VolumeX, Loader2, X } from "lucide-react";
 import { FaFacebookF, FaInstagram, FaYoutube } from "react-icons/fa";
 import { motion } from "motion/react";
 import { api } from "../../services/api";
@@ -14,6 +14,36 @@ interface VideoItem {
   posterUrl: string;
   Icon: React.ComponentType<{ size?: number; className?: string }>;
 }
+
+const DEFAULT_FALLBACK_POSTER = "/images/action/poster-1.webp";
+
+const FEATURED_INSTAGRAM_POST: VideoItem = {
+  id: "ig-DgRkdoGMN_o",
+  title: "Virat In Motion",
+  description: "Featured on Instagram.",
+  platform: "Instagram",
+  url: "https://www.instagram.com/p/DgRkdoGMN_o/",
+  videoUrl: "https://www.instagram.com/p/DgRkdoGMN_o/",
+  posterUrl: "https://pixabay.com/images/download/stewardesign-cricket-6625451_1920.jpg",
+  Icon: FaInstagram,
+};
+
+const getInstagramEmbedInfo = (
+  rawUrl: string
+): { embedUrl: string; permalink: string; shortcode: string } | null => {
+  if (!rawUrl) return null;
+  const match = rawUrl.match(
+    /^https?:\/\/(?:www\.)?instagram\.com\/(p|reel|reels)\/([A-Za-z0-9_-]+)/i
+  );
+  if (!match) return null;
+  const type = match[1].toLowerCase() === "reels" ? "reel" : match[1].toLowerCase();
+  const shortcode = match[2];
+  return {
+    shortcode,
+    permalink: `https://www.instagram.com/${type}/${shortcode}/`,
+    embedUrl: `https://www.instagram.com/${type}/${shortcode}/embed/`,
+  };
+};
 
 const getPlatformIcon = (platform: string): React.ComponentType<{ size?: number; className?: string }> => {
   switch (platform?.toLowerCase()) {
@@ -33,8 +63,42 @@ const ActionVideoCard = ({ video, index }: { video: VideoItem; index: number }) 
   const [isPlaying, setIsPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(true);
   const [hasInteracted, setHasInteracted] = useState(false);
+  const [failedPosterUrl, setFailedPosterUrl] = useState<string | null>(null);
+  const [embedState, setEmbedState] = useState<"idle" | "loading" | "loaded" | "error">("idle");
+
+  const instagramEmbed =
+    getInstagramEmbedInfo(video.videoUrl) || getInstagramEmbedInfo(video.url);
+  const isInstagramPost = Boolean(
+    getInstagramEmbedInfo(video.videoUrl)
+  );
+
+  const rawPoster = video.posterUrl || DEFAULT_FALLBACK_POSTER;
+  const posterSrc =
+    failedPosterUrl === rawPoster ? DEFAULT_FALLBACK_POSTER : rawPoster;
+
+  useEffect(() => {
+    if (!isInstagramPost || embedState !== "loading") return;
+    const timeout = window.setTimeout(() => {
+      setEmbedState((prev) => (prev === "loading" ? "error" : prev));
+    }, 8000);
+    return () => window.clearTimeout(timeout);
+  }, [isInstagramPost, embedState]);
+
+  const handlePosterError = () => {
+    if (posterSrc !== DEFAULT_FALLBACK_POSTER) {
+      setFailedPosterUrl(rawPoster);
+    }
+  };
 
   const togglePlay = () => {
+    if (isInstagramPost) {
+      if (!hasInteracted || embedState === "error") {
+        setHasInteracted(true);
+        setEmbedState("loading");
+      }
+      return;
+    }
+
     if (!hasInteracted) {
       setHasInteracted(true);
       setIsPlaying(true);
@@ -49,12 +113,20 @@ const ActionVideoCard = ({ video, index }: { video: VideoItem; index: number }) 
     }
   };
 
+  const handleCloseEmbed = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setHasInteracted(false);
+    setEmbedState("idle");
+  };
+
   const toggleMute = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!videoRef.current) return;
     videoRef.current.muted = !isMuted;
     setIsMuted(!isMuted);
   };
+
+  const showingEmbed = isInstagramPost && hasInteracted && embedState !== "error";
 
   return (
     <motion.article
@@ -68,16 +140,51 @@ const ActionVideoCard = ({ video, index }: { video: VideoItem; index: number }) 
       }}
       className="group relative flex flex-col overflow-hidden border border-black/10 bg-white transition-colors duration-300 hover:border-[#FF0000]/60"
     >
-      {/* Video */}
+      {/* Video / Embed Frame */}
       <div
         onClick={togglePlay}
         className="relative aspect-[9/14] w-full cursor-pointer overflow-hidden bg-black"
       >
-        {hasInteracted ? (
+        {showingEmbed && instagramEmbed ? (
+          <>
+            {/* Keep cover image underneath while Instagram iframe loads */}
+            <img
+              src={posterSrc}
+              alt={video.title}
+              onError={handlePosterError}
+              className="h-full w-full object-cover"
+            />
+            <iframe
+              src={instagramEmbed.embedUrl}
+              title={video.title}
+              allowFullScreen
+              allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share"
+              loading="lazy"
+              onLoad={() => setEmbedState("loaded")}
+              onError={() => setEmbedState("error")}
+              className={`absolute inset-0 z-10 h-full w-full border-0 bg-black transition-opacity duration-300 ${
+                embedState === "loaded" ? "opacity-100" : "opacity-0"
+              }`}
+            />
+            {embedState === "loading" && (
+              <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-black/50">
+                <Loader2 size={28} className="animate-spin text-white" />
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={handleCloseEmbed}
+              aria-label="Return to cover preview"
+              className="absolute right-3 top-3 z-30 flex h-8 w-8 items-center justify-center rounded-full bg-black/75 text-white backdrop-blur-sm transition-colors hover:bg-[#FF0000]"
+            >
+              <X size={15} />
+            </button>
+          </>
+        ) : !isInstagramPost && hasInteracted ? (
           <video
             ref={videoRef}
             src={video.videoUrl}
-            poster={video.posterUrl}
+            poster={posterSrc}
             playsInline
             loop
             muted={isMuted}
@@ -89,47 +196,68 @@ const ActionVideoCard = ({ video, index }: { video: VideoItem; index: number }) 
           />
         ) : (
           <img
-            src={video.posterUrl}
+            src={posterSrc}
             alt={video.title}
             width={450}
             height={700}
             loading="lazy"
             decoding="async"
+            onError={handlePosterError}
             className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.02]"
           />
         )}
 
         {/* Ambient subtle vignette */}
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-black/20" />
+        {!showingEmbed && (
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-black/20" />
+        )}
 
-        {/* Play/Pause overlay */}
-        <div
-          className={`absolute inset-0 flex items-center justify-center transition-opacity duration-300 ${
-            isPlaying ? "opacity-0 hover:opacity-100" : "opacity-100"
-          }`}
-        >
-          <div className="flex h-14 w-14 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-md transition-transform duration-300 hover:scale-110 hover:bg-[#FF0000]">
-            {isPlaying ? (
-              <Pause size={24} fill="currentColor" />
-            ) : (
-              <Play size={24} fill="currentColor" className="ml-1" />
+        {/* Play/Pause or Embed Fallback overlay */}
+        {!showingEmbed && (
+          <div
+            className={`absolute inset-0 flex flex-col items-center justify-center gap-3 transition-opacity duration-300 ${
+              isPlaying ? "opacity-0 hover:opacity-100" : "opacity-100"
+            }`}
+          >
+            <div className="flex h-14 w-14 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-md transition-transform duration-300 hover:scale-110 hover:bg-[#FF0000]">
+              {isPlaying ? (
+                <Pause size={24} fill="currentColor" />
+              ) : (
+                <Play size={24} fill="currentColor" className="ml-1" />
+              )}
+            </div>
+
+            {isInstagramPost && embedState === "error" && (
+              <a
+                href={instagramEmbed?.permalink || video.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                className="bg-black/80 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-white backdrop-blur-sm transition-colors hover:bg-[#FF0000]"
+              >
+                Open on Instagram
+              </a>
             )}
           </div>
-        </div>
+        )}
 
-        {/* Mute button */}
-        <button
-          onClick={toggleMute}
-          aria-label={isMuted ? "Unmute video" : "Mute video"}
-          className="absolute right-3 top-3 z-20 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-sm transition-colors hover:bg-[#FF0000]"
-        >
-          {isMuted ? <VolumeX size={15} /> : <Volume2 size={15} />}
-        </button>
+        {/* Mute button (direct MP4/WebM only) */}
+        {!isInstagramPost && (
+          <button
+            onClick={toggleMute}
+            aria-label={isMuted ? "Unmute video" : "Mute video"}
+            className="absolute right-3 top-3 z-20 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-sm transition-colors hover:bg-[#FF0000]"
+          >
+            {isMuted ? <VolumeX size={15} /> : <Volume2 size={15} />}
+          </button>
+        )}
 
         {/* Badge */}
-        <div className="absolute left-3 top-3 z-10 bg-black/80 px-2 py-1 text-[8px] font-black uppercase tracking-[0.2em] text-white backdrop-blur-sm">
-          VIRAT REEL {video.id.length <= 4 ? video.id : String(index + 1).padStart(2, "0")}
-        </div>
+        {!showingEmbed && (
+          <div className="absolute left-3 top-3 z-10 bg-black/80 px-2 py-1 text-[8px] font-black uppercase tracking-[0.2em] text-white backdrop-blur-sm">
+            VIRAT REEL {video.id.length <= 4 ? video.id : String(index + 1).padStart(2, "0")}
+          </div>
+        )}
       </div>
 
       {/* Card information */}
@@ -167,34 +295,44 @@ const ActionVideoCard = ({ video, index }: { video: VideoItem; index: number }) 
 };
 
 const SeeItInAction = () => {
-  const [actionVideos, setActionVideos] = useState<VideoItem[]>([]);
+  const [actionVideos, setActionVideos] = useState<VideoItem[]>([FEATURED_INSTAGRAM_POST]);
 
   useEffect(() => {
     let isMounted = true;
     api
       .getActionVideos()
       .then((data) => {
-        if (isMounted && Array.isArray(data) && data.length > 0) {
-          const published = data.filter((item) => item.isPublished !== false);
-          const mapped: VideoItem[] = published.map((item, idx) => ({
-            id: item.id || String(idx + 1).padStart(2, "0"),
-            title: item.title,
-            description: item.description,
-            platform: item.platform,
-            url: item.externalUrl || "https://www.instagram.com/",
-            videoUrl: item.videoUrl,
-            posterUrl: item.posterUrl,
-            Icon: getPlatformIcon(item.platform),
-          }));
-          setActionVideos(mapped);
-        } else if (isMounted) {
-          setActionVideos([]);
-        }
+        if (!isMounted) return;
+
+        const published = Array.isArray(data)
+          ? data.filter((item) => item.isPublished !== false)
+          : [];
+
+        const mapped: VideoItem[] = published.map((item, idx) => ({
+          id: item.id || String(idx + 1).padStart(2, "0"),
+          title: item.title,
+          description: item.description,
+          platform: item.platform,
+          url: item.externalUrl || item.videoUrl || "https://www.instagram.com/",
+          videoUrl: item.videoUrl,
+          posterUrl: item.posterUrl,
+          Icon: getPlatformIcon(item.platform),
+        }));
+
+        const hasFeaturedInstagram = mapped.some(
+          (item) =>
+            item.videoUrl.includes("DgRkdoGMN_o") ||
+            item.url.includes("DgRkdoGMN_o")
+        );
+
+        setActionVideos(
+          hasFeaturedInstagram ? mapped : [FEATURED_INSTAGRAM_POST, ...mapped]
+        );
       })
       .catch((err) => {
         console.warn("[SeeItInAction] Failed to load action videos:", err);
         if (isMounted) {
-          setActionVideos([]);
+          setActionVideos([FEATURED_INSTAGRAM_POST]);
         }
       });
 
