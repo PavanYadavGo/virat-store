@@ -24,7 +24,7 @@ const FEATURED_INSTAGRAM_POST: VideoItem = {
   platform: "Instagram",
   url: "https://www.instagram.com/p/DgRkdoGMN_o/",
   videoUrl: "https://www.instagram.com/p/DgRkdoGMN_o/",
-  posterUrl: "https://pixabay.com/images/download/stewardesign-cricket-6625451_1920.jpg",
+  posterUrl: "/images/action/action-01.jpeg",
   Icon: FaInstagram,
 };
 
