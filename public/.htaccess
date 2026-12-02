@@ -1,0 +1,17 @@
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /
+
+  # Allow index.html directly without rewrite looping
+  RewriteRule ^index\.html$ - [L]
+
+  # Never intercept API or static asset prefixes
+  RewriteRule ^(api|assets|images|videos)(/|$) - [L]
+
+  # Preserve all other existing files and directories (favicon.svg, robots.txt, sitemap.xml, etc.)
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+
+  # Redirect all unknown frontend routes to /index.html for React Router
+  RewriteRule . /index.html [L]
+</IfModule>
