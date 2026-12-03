@@ -73,7 +73,7 @@ export const isMediaReferencedElsewhere = async (
 
 // Safe R2 cleanup helper: checks R2 domain and cross-references before deleting
 export const safeCleanupR2Media = async (
-  url: string,
+  url?: string,
   excludeVideoId?: string
 ): Promise<void> => {
   if (!url || !isR2Url(url)) return;
@@ -234,11 +234,11 @@ export const createActionVideo = async (
       displayOrder,
     } = req.body;
 
-    // Validate required fields
-    if (!title || !description || !platform || !videoUrl || !posterUrl) {
+    // Validate required fields (posterUrl is optional)
+    if (!title || !description || !platform || !videoUrl) {
       res.status(400).json({
         success: false,
-        error: "Missing required fields: title, description, platform, videoUrl, posterUrl",
+        error: "Missing required fields: title, description, platform, videoUrl",
       });
       return;
     }
@@ -261,7 +261,7 @@ export const createActionVideo = async (
       return;
     }
 
-    if (!isValidMediaUrl(posterUrl)) {
+    if (posterUrl && String(posterUrl).trim() !== "" && !isValidMediaUrl(posterUrl)) {
       res.status(400).json({
         success: false,
         error: "Invalid posterUrl. Must be a valid HTTP/HTTPS URL or root-relative path.",
@@ -303,7 +303,7 @@ export const createActionVideo = async (
       description: description.trim(),
       platform,
       videoUrl: videoUrl.trim(),
-      posterUrl: posterUrl.trim(),
+      posterUrl: posterUrl ? String(posterUrl).trim() : "",
       externalUrl: externalUrl ? externalUrl.trim() : undefined,
       isPublished: isPublished !== undefined ? Boolean(isPublished) : true,
       displayOrder: orderNum,
@@ -370,7 +370,7 @@ export const updateActionVideo = async (
       return;
     }
 
-    if (posterUrl !== undefined && !isValidMediaUrl(posterUrl)) {
+    if (posterUrl !== undefined && String(posterUrl).trim() !== "" && !isValidMediaUrl(posterUrl)) {
       res.status(400).json({
         success: false,
         error: "Invalid posterUrl. Must be a valid HTTP/HTTPS URL or root-relative path.",
@@ -391,7 +391,7 @@ export const updateActionVideo = async (
     if (description !== undefined) updateFields.description = description.trim();
     if (platform !== undefined) updateFields.platform = platform;
     if (videoUrl !== undefined) updateFields.videoUrl = videoUrl.trim();
-    if (posterUrl !== undefined) updateFields.posterUrl = posterUrl.trim();
+    if (posterUrl !== undefined) updateFields.posterUrl = String(posterUrl).trim();
     if (externalUrl !== undefined) {
       updateFields.externalUrl = externalUrl ? externalUrl.trim() : "";
     }
@@ -431,7 +431,7 @@ export const updateActionVideo = async (
       if (updateFields.videoUrl && updateFields.videoUrl !== oldVideoUrl) {
         safeCleanupR2Media(oldVideoUrl, id);
       }
-      if (updateFields.posterUrl && updateFields.posterUrl !== oldPosterUrl) {
+      if (updateFields.posterUrl !== undefined && updateFields.posterUrl !== oldPosterUrl && oldPosterUrl) {
         safeCleanupR2Media(oldPosterUrl, id);
       }
       return;

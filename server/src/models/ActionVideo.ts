@@ -6,7 +6,7 @@ export interface IActionVideo extends Document {
   description: string;
   platform: "Instagram" | "Facebook" | "YouTube" | "Other" | string;
   videoUrl: string;
-  posterUrl: string;
+  posterUrl?: string;
   externalUrl?: string;
   isPublished: boolean;
   displayOrder: number;
@@ -26,7 +26,7 @@ const ActionVideoSchema: Schema = new Schema(
       default: "Instagram",
     },
     videoUrl: { type: String, required: true, trim: true },
-    posterUrl: { type: String, required: true, trim: true },
+    posterUrl: { type: String, required: false, default: "", trim: true },
     externalUrl: { type: String, trim: true },
     isPublished: { type: Boolean, default: true, index: true },
     displayOrder: { type: Number, required: true, default: 0, index: true },

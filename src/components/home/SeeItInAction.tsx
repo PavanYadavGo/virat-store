@@ -15,18 +15,40 @@ interface VideoItem {
   Icon: React.ComponentType<{ size?: number; className?: string }>;
 }
 
-const DEFAULT_FALLBACK_POSTER = "/images/action/poster-1.webp";
+const DEFAULT_INSTAGRAM_FALLBACK_POSTER = "/images/action/action-01.jpeg";
 
-const FEATURED_INSTAGRAM_POST: VideoItem = {
-  id: "ig-DgRkdoGMN_o",
-  title: "Virat In Motion",
-  description: "Featured on Instagram.",
-  platform: "Instagram",
-  url: "https://www.instagram.com/p/DgRkdoGMN_o/",
-  videoUrl: "https://www.instagram.com/p/DgRkdoGMN_o/",
-  posterUrl: "/images/action/action-01.jpeg",
-  Icon: FaInstagram,
-};
+const DEFAULT_ACTION_VIDEOS: VideoItem[] = [
+  {
+    id: "01",
+    title: "The Dube Show",
+    description: "ON THE FIELD",
+    platform: "Instagram",
+    url: "https://www.instagram.com/",
+    videoUrl: "/videos/action-01.mp4",
+    posterUrl: "",
+    Icon: FaInstagram,
+  },
+  {
+    id: "02",
+    title: "SKY Special",
+    description: "GAME MOMENTS",
+    platform: "Instagram",
+    url: "https://www.instagram.com/",
+    videoUrl: "/videos/action-02.mp4",
+    posterUrl: "",
+    Icon: FaInstagram,
+  },
+  {
+    id: "03",
+    title: "Inside the Action",
+    description: "INSTAGRAM",
+    platform: "Instagram",
+    url: "https://www.instagram.com/p/Df96DdHEUP8/",
+    videoUrl: "https://www.instagram.com/p/Df96DdHEUP8/",
+    posterUrl: "",
+    Icon: FaInstagram,
+  },
+];
 
 const getInstagramEmbedInfo = (
   rawUrl: string
@@ -72,9 +94,9 @@ const ActionVideoCard = ({ video, index }: { video: VideoItem; index: number }) 
     getInstagramEmbedInfo(video.videoUrl)
   );
 
-  const rawPoster = video.posterUrl || DEFAULT_FALLBACK_POSTER;
+  const rawPoster = video.posterUrl || DEFAULT_INSTAGRAM_FALLBACK_POSTER;
   const posterSrc =
-    failedPosterUrl === rawPoster ? DEFAULT_FALLBACK_POSTER : rawPoster;
+    failedPosterUrl === rawPoster ? DEFAULT_INSTAGRAM_FALLBACK_POSTER : rawPoster;
 
   useEffect(() => {
     if (!isInstagramPost || embedState !== "loading") return;
@@ -85,7 +107,7 @@ const ActionVideoCard = ({ video, index }: { video: VideoItem; index: number }) 
   }, [isInstagramPost, embedState]);
 
   const handlePosterError = () => {
-    if (posterSrc !== DEFAULT_FALLBACK_POSTER) {
+    if (posterSrc !== DEFAULT_INSTAGRAM_FALLBACK_POSTER) {
       setFailedPosterUrl(rawPoster);
     }
   };
@@ -99,11 +121,6 @@ const ActionVideoCard = ({ video, index }: { video: VideoItem; index: number }) 
       return;
     }
 
-    if (!hasInteracted) {
-      setHasInteracted(true);
-      setIsPlaying(true);
-      return;
-    }
     if (!videoRef.current) return;
     if (isPlaying) {
       videoRef.current.pause();
@@ -180,16 +197,15 @@ const ActionVideoCard = ({ video, index }: { video: VideoItem; index: number }) 
               <X size={15} />
             </button>
           </>
-        ) : !isInstagramPost && hasInteracted ? (
+        ) : !isInstagramPost ? (
           <video
             ref={videoRef}
             src={video.videoUrl}
-            poster={posterSrc}
+            poster={video.posterUrl || undefined}
             playsInline
             loop
             muted={isMuted}
-            autoPlay
-            preload="auto"
+            preload="metadata"
             onPlay={() => setIsPlaying(true)}
             onPause={() => setIsPlaying(false)}
             className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.02]"
@@ -295,7 +311,7 @@ const ActionVideoCard = ({ video, index }: { video: VideoItem; index: number }) 
 };
 
 const SeeItInAction = () => {
-  const [actionVideos, setActionVideos] = useState<VideoItem[]>([FEATURED_INSTAGRAM_POST]);
+  const [actionVideos, setActionVideos] = useState<VideoItem[]>(DEFAULT_ACTION_VIDEOS);
 
   useEffect(() => {
     let isMounted = true;
@@ -308,31 +324,26 @@ const SeeItInAction = () => {
           ? data.filter((item) => item.isPublished !== false)
           : [];
 
-        const mapped: VideoItem[] = published.map((item, idx) => ({
-          id: item.id || String(idx + 1).padStart(2, "0"),
-          title: item.title,
-          description: item.description,
-          platform: item.platform,
-          url: item.externalUrl || item.videoUrl || "https://www.instagram.com/",
-          videoUrl: item.videoUrl,
-          posterUrl: item.posterUrl,
-          Icon: getPlatformIcon(item.platform),
-        }));
-
-        const hasFeaturedInstagram = mapped.some(
-          (item) =>
-            item.videoUrl.includes("DgRkdoGMN_o") ||
-            item.url.includes("DgRkdoGMN_o")
-        );
-
-        setActionVideos(
-          hasFeaturedInstagram ? mapped : [FEATURED_INSTAGRAM_POST, ...mapped]
-        );
+        if (published.length > 0) {
+          const mapped: VideoItem[] = published.map((item, idx) => ({
+            id: item.id || String(idx + 1).padStart(2, "0"),
+            title: item.title,
+            description: item.description,
+            platform: item.platform,
+            url: item.externalUrl || item.videoUrl || "https://www.instagram.com/",
+            videoUrl: item.videoUrl,
+            posterUrl: item.posterUrl || "",
+            Icon: getPlatformIcon(item.platform),
+          }));
+          setActionVideos(mapped);
+        } else {
+          setActionVideos(DEFAULT_ACTION_VIDEOS);
+        }
       })
       .catch((err) => {
         console.warn("[SeeItInAction] Failed to load action videos:", err);
         if (isMounted) {
-          setActionVideos([FEATURED_INSTAGRAM_POST]);
+          setActionVideos(DEFAULT_ACTION_VIDEOS);
         }
       });
 
@@ -438,10 +449,9 @@ const SeeItInAction = () => {
 
         {/* Responsive Video Grid */}
         <div
-          className="
-            mt-10 grid grid-cols-1 gap-5
-            sm:mt-14 sm:grid-cols-2 lg:grid-cols-4
-          "
+          className={`mt-10 grid grid-cols-1 gap-5 sm:mt-14 sm:grid-cols-2 ${
+            actionVideos.length === 3 ? "lg:grid-cols-3" : "lg:grid-cols-4"
+          }`}
         >
           {actionVideos.map((video, index) => (
             <ActionVideoCard key={video.id} video={video} index={index} />

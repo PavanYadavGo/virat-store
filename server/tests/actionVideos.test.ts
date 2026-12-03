@@ -118,9 +118,9 @@ describe("Action Videos & Admin Management Suite", () => {
     const json: any = await res.json();
     assert.equal(json.success, true);
     assert.equal(Array.isArray(json.data), true);
-    // Out of 4 initial videos, 1 was unpublished, so 3 should be returned
-    assert.equal(json.data.length, 3);
-    assert.equal(json.count, 3);
+    // Out of 3 initial videos, 1 was unpublished, so 2 should be returned
+    assert.equal(json.data.length, 2);
+    assert.equal(json.count, 2);
 
     // Verify ordering by displayOrder ascending
     for (let i = 0; i < json.data.length - 1; i++) {
@@ -149,7 +149,7 @@ describe("Action Videos & Admin Management Suite", () => {
     assert.equal(adminRes.status, 200);
     const adminJson: any = await adminRes.json();
     assert.equal(adminJson.success, true);
-    assert.equal(adminJson.data.length, 4);
+    assert.equal(adminJson.data.length, 3);
   });
 
   it("validates required fields and media URLs when admin creates a video", async () => {
@@ -173,14 +173,13 @@ describe("Action Videos & Admin Management Suite", () => {
     assert.equal(getStatus2(), 400);
     assert(getData2().error.includes("Invalid videoUrl"));
 
-    // Valid creation
+    // Valid creation without poster image (posterUrl optional)
     const { req: req3, res: res3, getStatus: getStatus3, getData: getData3 } =
       createMockReqRes({
         title: "Test Championship",
         description: "Behind the scenes on match day",
         platform: "YouTube",
         videoUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-        posterUrl: "https://example.com/poster.webp",
         externalUrl: "https://youtube.com/channel/test",
         isPublished: true,
       });
@@ -189,7 +188,8 @@ describe("Action Videos & Admin Management Suite", () => {
     const created = getData3().data;
     assert.equal(created.title, "Test Championship");
     assert.equal(created.platform, "YouTube");
-    assert.equal(memoryStore.actionVideos.length, 5);
+    assert.equal(created.posterUrl, "");
+    assert.equal(memoryStore.actionVideos.length, 4);
   });
 
   it("allows admin to update, toggle publish status, and delete an action video", async () => {
@@ -213,7 +213,7 @@ describe("Action Videos & Admin Management Suite", () => {
     await deleteActionVideo(req2, res2);
     assert.equal(getStatus2(), 200);
     assert.equal(getData2().success, true);
-    assert.equal(memoryStore.actionVideos.length, 3);
+    assert.equal(memoryStore.actionVideos.length, 2);
     assert.equal(
       memoryStore.actionVideos.some((v) => v.id === targetId),
       false
@@ -301,34 +301,32 @@ describe("Action Videos & Admin Management Suite", () => {
   });
 
   it("allows admin to reorder action videos sequentially", async () => {
-    // Current IDs: "01", "02", "03", "04"
-    // Reorder to reverse: "04", "03", "02", "01"
-    const newOrder = ["04", "03", "02", "01"];
+    // Current IDs: "01", "02", "03"
+    // Reorder to reverse: "03", "02", "01"
+    const newOrder = ["03", "02", "01"];
     const { req, res, getStatus, getData } = createMockReqRes({
       videoIds: newOrder,
     });
     await reorderActionVideos(req, res);
     assert.equal(getStatus(), 200);
     const reordered = getData().data;
-    assert.equal(reordered[0].id, "04");
+    assert.equal(reordered[0].id, "03");
     assert.equal(reordered[0].displayOrder, 1);
-    assert.equal(reordered[1].id, "03");
+    assert.equal(reordered[1].id, "02");
     assert.equal(reordered[1].displayOrder, 2);
-    assert.equal(reordered[2].id, "02");
+    assert.equal(reordered[2].id, "01");
     assert.equal(reordered[2].displayOrder, 3);
-    assert.equal(reordered[3].id, "01");
-    assert.equal(reordered[3].displayOrder, 4);
   });
 
   it("is idempotent: seedActionVideos runs without duplicating or breaking existing records", async () => {
-    // Initially 4 videos
-    assert.equal(memoryStore.actionVideos.length, 4);
+    // Initially 3 videos
+    assert.equal(memoryStore.actionVideos.length, 3);
 
     // Run seed again
     await seedActionVideos();
     assert.equal(
       memoryStore.actionVideos.length,
-      4,
+      3,
       "Seeding must not duplicate videos in memory store"
     );
 
@@ -336,7 +334,7 @@ describe("Action Videos & Admin Management Suite", () => {
     await seedActionVideos();
     assert.equal(
       memoryStore.actionVideos.length,
-      4,
+      3,
       "Repeated seeding remains idempotent"
     );
   });

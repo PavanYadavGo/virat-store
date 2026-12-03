@@ -366,12 +366,6 @@ export const AdminActionVideos = () => {
       return;
     }
 
-    // Must have poster image: either chosen file or existing URL
-    if (!posterFile && !formData.posterUrl.trim()) {
-      setError("Please choose a poster image or enter a poster image URL.");
-      return;
-    }
-
     // Disallow dangerous schemes in URLs
     const lowerVideo = formData.videoUrl.trim().toLowerCase();
     const lowerPoster = formData.posterUrl.trim().toLowerCase();
@@ -384,9 +378,10 @@ export const AdminActionVideos = () => {
       return;
     }
     if (
-      lowerPoster.startsWith("javascript:") ||
-      lowerPoster.startsWith("vbscript:") ||
-      lowerPoster.startsWith("data:")
+      lowerPoster &&
+      (lowerPoster.startsWith("javascript:") ||
+        lowerPoster.startsWith("vbscript:") ||
+        lowerPoster.startsWith("data:"))
     ) {
       setError("Prohibited or dangerous URL scheme in Poster URL.");
       return;
@@ -585,16 +580,31 @@ export const AdminActionVideos = () => {
                   {/* Thumbnail */}
                   <td className="px-4 py-4">
                     <div className="relative aspect-[9/14] w-16 overflow-hidden border border-black/10 bg-black">
-                      <img
-                        src={v.posterUrl}
-                        alt={v.title}
-                        className="h-full w-full object-cover"
-                        onError={(e) => {
-                          // Fallback poster on image error
-                          (e.target as HTMLImageElement).src = "/images/action/poster-1.webp";
-                        }}
-                      />
-                      <div className="absolute inset-0 flex items-center justify-center bg-black/30">
+                      {v.posterUrl ? (
+                        <img
+                          src={v.posterUrl}
+                          alt={v.title}
+                          className="h-full w-full object-cover"
+                          onError={(e) => {
+                            (e.target as HTMLImageElement).src = "/images/action/action-01.jpeg";
+                          }}
+                        />
+                      ) : /^https?:\/\/(?:www\.)?instagram\.com\/(p|reel|reels)\//i.test(v.videoUrl) ? (
+                        <img
+                          src="/images/action/action-01.jpeg"
+                          alt={v.title}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <video
+                          src={v.videoUrl}
+                          preload="metadata"
+                          muted
+                          playsInline
+                          className="h-full w-full object-cover"
+                        />
+                      )}
+                      <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/30">
                         <Video size={14} className="text-white" />
                       </div>
                     </div>
@@ -930,7 +940,7 @@ export const AdminActionVideos = () => {
                 <div className="flex items-center justify-between">
                   <label className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-black/70">
                     <ImageIcon size={14} className="text-[#FF0000]" />
-                    <span>Poster Image (JPG, PNG, or WebP) *</span>
+                    <span>Poster Image (Optional — JPG, PNG, or WebP)</span>
                   </label>
                   <span className="text-[10px] font-bold uppercase text-black/40">Max 5 MB</span>
                 </div>
