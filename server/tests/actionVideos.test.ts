@@ -340,4 +340,59 @@ describe("Action Videos & Admin Management Suite", () => {
       "Repeated seeding remains idempotent"
     );
   });
+
+  it("allows creating, updating, and deleting Instagram embed entries with direct poster URLs without R2", async () => {
+    const createRes = await fetch(`${baseUrl}/api/admin/action-videos`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({
+        title: "Virat Instagram Feature",
+        description: "Match day reel",
+        platform: "Instagram",
+        videoUrl: "https://www.instagram.com/p/DgRkdoGMN_o/",
+        posterUrl: "/images/action/action-01.jpeg",
+        externalUrl: "https://www.instagram.com/p/DgRkdoGMN_o/",
+        isPublished: true,
+        displayOrder: 1,
+      }),
+    });
+    assert.equal(createRes.status, 201);
+    const createdJson: any = await createRes.json();
+    assert.equal(createdJson.success, true);
+    assert.equal(createdJson.data.videoUrl, "https://www.instagram.com/p/DgRkdoGMN_o/");
+    assert.equal(createdJson.data.posterUrl, "/images/action/action-01.jpeg");
+
+    const updateRes = await fetch(
+      `${baseUrl}/api/admin/action-videos/${encodeURIComponent(createdJson.data.id)}`,
+      {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({
+          title: "Virat Instagram Updated",
+          posterUrl: "https://www.viratsports.in/images/action/action-01.jpeg",
+        }),
+      }
+    );
+    assert.equal(updateRes.status, 200);
+    const updatedJson: any = await updateRes.json();
+    assert.equal(updatedJson.success, true);
+    assert.equal(updatedJson.data.title, "Virat Instagram Updated");
+
+    const deleteRes = await fetch(
+      `${baseUrl}/api/admin/action-videos/${encodeURIComponent(createdJson.data.id)}`,
+      {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${adminToken}`,
+        },
+      }
+    );
+    assert.equal(deleteRes.status, 200);
+  });
 });

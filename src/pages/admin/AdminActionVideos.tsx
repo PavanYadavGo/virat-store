@@ -148,12 +148,14 @@ export const AdminActionVideos = () => {
   const handleOpenAdd = () => {
     clearMessages();
     setEditingId(null);
+    if (videoPreviewUrl) URL.revokeObjectURL(videoPreviewUrl);
+    if (posterPreviewUrl) URL.revokeObjectURL(posterPreviewUrl);
     setVideoFile(null);
     setVideoPreviewUrl(null);
     setPosterFile(null);
     setPosterPreviewUrl(null);
     setUploadProgress({ stage: null, percent: 0 });
-    setShowAdvancedUrls(false);
+    setShowAdvancedUrls(true);
     setFormData({
       title: "",
       description: "",
@@ -170,12 +172,14 @@ export const AdminActionVideos = () => {
   const handleOpenEdit = (v: ApiActionVideo) => {
     clearMessages();
     setEditingId(v.id || v._id || null);
+    if (videoPreviewUrl) URL.revokeObjectURL(videoPreviewUrl);
+    if (posterPreviewUrl) URL.revokeObjectURL(posterPreviewUrl);
     setVideoFile(null);
     setVideoPreviewUrl(null);
     setPosterFile(null);
     setPosterPreviewUrl(null);
     setUploadProgress({ stage: null, percent: 0 });
-    setShowAdvancedUrls(false);
+    setShowAdvancedUrls(true);
     setFormData({
       title: v.title,
       description: v.description,
@@ -266,7 +270,13 @@ export const AdminActionVideos = () => {
 
   const handleVideoFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
+
+    if (file.size === 0) {
+      setError("Selected video file is empty.");
+      return;
+    }
 
     // Validate video format
     const validFormats = ["video/mp4", "video/webm"];
@@ -299,7 +309,13 @@ export const AdminActionVideos = () => {
 
   const handlePosterFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
+
+    if (file.size === 0) {
+      setError("Selected poster image is empty.");
+      return;
+    }
 
     const validTypes = ["image/jpeg", "image/png", "image/webp"];
     if (!validTypes.includes(file.type) && !file.name.match(/\.(jpe?g|png|webp)$/i)) {
@@ -1034,7 +1050,13 @@ export const AdminActionVideos = () => {
                         type="text"
                         placeholder="https://..., https://www.instagram.com/p/..., or /videos/seeitinaction1.mp4"
                         value={formData.videoUrl}
-                        onChange={(e) => setFormData({ ...formData, videoUrl: e.target.value })}
+                        onChange={(e) => {
+                          const nextUrl = e.target.value;
+                          if (nextUrl.trim() && videoFile) {
+                            handleRemoveVideo();
+                          }
+                          setFormData({ ...formData, videoUrl: nextUrl });
+                        }}
                         className="w-full border border-black/20 p-2 font-mono text-[11px] outline-none focus:border-[#FF0000]"
                       />
                     </div>
@@ -1046,7 +1068,13 @@ export const AdminActionVideos = () => {
                         type="text"
                         placeholder="https://... or /images/action/poster-1.webp"
                         value={formData.posterUrl}
-                        onChange={(e) => setFormData({ ...formData, posterUrl: e.target.value })}
+                        onChange={(e) => {
+                          const nextUrl = e.target.value;
+                          if (nextUrl.trim() && posterFile) {
+                            handleRemovePoster();
+                          }
+                          setFormData({ ...formData, posterUrl: nextUrl });
+                        }}
                         className="w-full border border-black/20 p-2 font-mono text-[11px] outline-none focus:border-[#FF0000]"
                       />
                     </div>
