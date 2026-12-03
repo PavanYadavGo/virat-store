@@ -17,39 +17,6 @@ interface VideoItem {
 
 const DEFAULT_INSTAGRAM_FALLBACK_POSTER = "/images/action/action-01.jpeg";
 
-const DEFAULT_ACTION_VIDEOS: VideoItem[] = [
-  {
-    id: "01",
-    title: "The Dube Show",
-    description: "ON THE FIELD",
-    platform: "Instagram",
-    url: "https://www.instagram.com/",
-    videoUrl: "/videos/action-01.mp4",
-    posterUrl: "",
-    Icon: FaInstagram,
-  },
-  {
-    id: "02",
-    title: "SKY Special",
-    description: "GAME MOMENTS",
-    platform: "Instagram",
-    url: "https://www.instagram.com/",
-    videoUrl: "/videos/action-02.mp4",
-    posterUrl: "",
-    Icon: FaInstagram,
-  },
-  {
-    id: "03",
-    title: "Inside the Action",
-    description: "INSTAGRAM",
-    platform: "Instagram",
-    url: "https://www.instagram.com/p/Df96DdHEUP8/",
-    videoUrl: "https://www.instagram.com/p/Df96DdHEUP8/",
-    posterUrl: "",
-    Icon: FaInstagram,
-  },
-];
-
 const getInstagramEmbedInfo = (
   rawUrl: string
 ): { embedUrl: string; permalink: string; shortcode: string } | null => {
@@ -311,7 +278,7 @@ const ActionVideoCard = ({ video, index }: { video: VideoItem; index: number }) 
 };
 
 const SeeItInAction = () => {
-  const [actionVideos, setActionVideos] = useState<VideoItem[]>(DEFAULT_ACTION_VIDEOS);
+  const [actionVideos, setActionVideos] = useState<VideoItem[]>([]);
 
   useEffect(() => {
     let isMounted = true;
@@ -324,26 +291,22 @@ const SeeItInAction = () => {
           ? data.filter((item) => item.isPublished !== false)
           : [];
 
-        if (published.length > 0) {
-          const mapped: VideoItem[] = published.map((item, idx) => ({
-            id: item.id || String(idx + 1).padStart(2, "0"),
-            title: item.title,
-            description: item.description,
-            platform: item.platform,
-            url: item.externalUrl || item.videoUrl || "https://www.instagram.com/",
-            videoUrl: item.videoUrl,
-            posterUrl: item.posterUrl || "",
-            Icon: getPlatformIcon(item.platform),
-          }));
-          setActionVideos(mapped);
-        } else {
-          setActionVideos(DEFAULT_ACTION_VIDEOS);
-        }
+        const mapped: VideoItem[] = published.map((item, idx) => ({
+          id: item.id || String(idx + 1).padStart(2, "0"),
+          title: item.title,
+          description: item.description,
+          platform: item.platform,
+          url: item.externalUrl || item.videoUrl || "https://www.instagram.com/",
+          videoUrl: item.videoUrl,
+          posterUrl: item.posterUrl || "",
+          Icon: getPlatformIcon(item.platform),
+        }));
+        setActionVideos(mapped);
       })
       .catch((err) => {
         console.warn("[SeeItInAction] Failed to load action videos:", err);
         if (isMounted) {
-          setActionVideos(DEFAULT_ACTION_VIDEOS);
+          setActionVideos([]);
         }
       });
 
